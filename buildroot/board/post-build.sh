@@ -1,5 +1,12 @@
 #!/bin/sh
 set -eu
+# The firmware post-build hook rewrites legacy CGI tombstones. Preserve our
+# original WebUI reference tree outside the public document root after it runs.
+webui_source="$(dirname "$BR2_EXTERNAL_X86_PATH")/divinus-webui/www"
+[ -d "$webui_source" ] && [ ! -L "$1/usr/share/divinus-webui" ]
+rm -rf "$1/usr/share/divinus-webui"
+mkdir -p "$1/usr/share/divinus-webui"
+cp -a "$webui_source/." "$1/usr/share/divinus-webui/"
 # Enable static files and authentication in the installed Divinus configuration.
 config="$1/etc/divinus.yaml"
 for key in web_enable_static web_enable_auth; do
