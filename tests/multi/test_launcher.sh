@@ -25,6 +25,7 @@ script_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 # config next to this executable, rather than using one central template.
 cp "$script_dir/divinus.yaml" "${FAKE_OUT:?}/config-${UVC_DEVICE##*/}-$$"
 printf '%s\n' "$UVC_DEVICE" >> "$FAKE_OUT/devices"
+printf '%s %s\n' "$DIVINUS_MULTI_ROLE" "${DIVINUS_TEST_VIDEO:-unset}" >> "$FAKE_OUT/modes"
 # Make the pidfile point directly at the long-lived process, so stop does not
 # leave a child process behind.
 if [ "${DIVINUS_TEST_IGNORE_TERM:-0}" = 1 ]; then
@@ -143,4 +144,21 @@ kill -0 "$stubborn"
 kill -KILL "$stubborn"
 wait "$stubborn" 2>/dev/null || true
 rm -f "$TMP/pids/central.pid" "$TMP/pids/camera-1.pid" "$TMP/runtime/cameras.manifest"
+
+# Test video is opt-in and reaches every worker, never the central process.
+cat >> "$TMP/etc/divinus-multi.conf" <<'EOF'
+MULTI_CAMERAS=4
+MULTI_TEST_SOURCE_MODE=1
+MULTI_RTSP_PORT_3=557
+MULTI_RTSP_PORT_4=558
+EOF
+: > "$TMP/modes"
+run_launcher start
+sleep 1
+grep -q '^central 0$' "$TMP/modes"
+for i in 1 2 3 4; do
+    [ -s "$TMP/pids/camera-$i.pid" ]
+    grep -q "^camera-$i 1$" "$TMP/modes"
+done
+run_launcher stop
 printf '%s\n' 'multi-camera launcher policy tests: PASS'

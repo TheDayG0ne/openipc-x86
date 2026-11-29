@@ -128,6 +128,7 @@ normalize_port() {
     NORMALIZED_PORT=$value
 }
 validate_config() {
+    case "${MULTI_TEST_SOURCE_MODE:-0}" in 0|1) ;; *) echo 'divinus-multi: invalid test mode' >&2; return 1;; esac
     normalize_port web "$MULTI_WEB_PORT" || return 1; MULTI_WEB_PORT=$NORMALIZED_PORT
     normalize_port central-RTSP "$MULTI_RTSP_PORT_CENTRAL" || return 1; MULTI_RTSP_PORT_CENTRAL=$NORMALIZED_PORT
     [ "$MULTI_WEB_PORT" != "$MULTI_RTSP_PORT_CENTRAL" ] || { echo "divinus-multi: duplicate port $MULTI_WEB_PORT" >&2; return 1; }
@@ -177,16 +178,21 @@ write_config() {
 start_central() {
     dir="$BASE/central"; secure_dir "$dir" || return 1
     write_config "$dir" "$MULTI_WEB_PORT" "$MULTI_RTSP_PORT_CENTRAL" "false" || return 1
-    DIVINUS_MULTI_ROLE=central UVC_DEVICE=/dev/null "$dir/divinus" 9>&- >"$dir/divinus.log" 2>&1 &
+    DIVINUS_MULTI_ROLE=central DIVINUS_TEST_VIDEO=0 UVC_DEVICE=/dev/null "$dir/divinus" 9>&- >"$dir/divinus.log" 2>&1 &
     record_child "$!" "$(pidfile central)" central
 }
 start_camera() {
     n=$1; dev=$2; rtsp=$3
     [ -n "$rtsp" ] || rtsp=$((553 + n))
-    if [ -z "$dev" ] || [ ! -c "$dev" ]; then echo "divinus-multi: camera $n absent ($dev), skipped" >&2; return 0; fi
+    if [ "${MULTI_TEST_SOURCE_MODE:-0}" != 1 ] && { [ -z "$dev" ] || [ ! -c "$dev" ]; }; then echo "divinus-multi: camera $n absent ($dev), skipped" >&2; return 0; fi
     dir="$BASE/camera-$n"; secure_dir "$dir" || return 1
     write_config "$dir" 0 "$rtsp" true || return 1
-    DIVINUS_MULTI_ROLE="camera-$n" UVC_DEVICE="$dev" "$dir/divinus" 9>&- >"$dir/divinus.log" 2>&1 &
+    if [ "${MULTI_TEST_SOURCE_MODE:-0}" = 1 ]; then
+        echo "divinus-multi: starting synthetic TEST camera $n" >&2
+        DIVINUS_MULTI_ROLE="camera-$n" DIVINUS_TEST_VIDEO=1 UVC_DEVICE=/dev/null "$dir/divinus" 9>&- >"$dir/divinus.log" 2>&1 &
+    else
+        DIVINUS_MULTI_ROLE="camera-$n" DIVINUS_TEST_VIDEO=0 UVC_DEVICE="$dev" "$dir/divinus" 9>&- >"$dir/divinus.log" 2>&1 &
+    fi
     record_child "$!" "$(pidfile "camera-$n")" "camera-$n"
 }
 acquire_lock() {
