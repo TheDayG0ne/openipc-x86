@@ -1,5 +1,11 @@
 include $(sort $(wildcard $(BR2_EXTERNAL_X86_PATH)/package/*/*.mk))
 
+# Firmware's ipctool package installs ipcinfo only; also ship the actual tool.
+define X86_IPCTOOL_INSTALL_BINARY
+	$(INSTALL) -D -m 0755 $(@D)/ipctool $(TARGET_DIR)/usr/bin/ipctool
+endef
+IPCTOOL_POST_INSTALL_TARGET_HOOKS += X86_IPCTOOL_INSTALL_BINARY
+
 ifeq ($(BR2_PACKAGE_X86_DIVINUS_FFMPEG),y)
 $(DIVINUS_DIR)/.stamp_configured: ffmpeg x264 host-pkgconf
 DIVINUS_OPTIONS = "$(TARGET_CFLAGS) $(TARGET_LDFLAGS) -DDIVINUS_V4L2 -lm -ldl -lpthread"

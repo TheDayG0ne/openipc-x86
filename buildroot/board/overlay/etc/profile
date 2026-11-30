@@ -1,0 +1,24 @@
+# OpenIPC's interactive presentation, adapted for x86 without U-Boot tools.
+export PATH="/bin:/sbin:/usr/bin:/usr/sbin"
+export EDITOR="/bin/vi"
+export HOME="/root"
+[ -r /etc/TZ ] && export TZ="$(cat /etc/TZ)"
+
+if [ -n "${PS1:-}" ]; then
+    [ -r /etc/os-release ] && . /etc/os-release
+    if [ -r /etc/openipc_banner ]; then
+        printf '\033[1;34m\n%s\033[0m' "$(cat /etc/openipc_banner)"
+    fi
+    [ -z "${GITHUB_VERSION:-}" ] || printf '\033[1;32m%51s\033[0m' "$GITHUB_VERSION"
+    printf '\n\n'
+    if [ "$(id -u)" -eq 0 ]; then
+        export PS1='\u@\h:\w\# '
+    else
+        export PS1='\u@\h:\w\$ '
+    fi
+fi
+
+for i in /etc/profile.d/*.sh; do
+    [ -r "$i" ] && . "$i"
+done
+unset i
