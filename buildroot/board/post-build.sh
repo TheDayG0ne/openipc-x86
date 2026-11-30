@@ -44,9 +44,9 @@ sed -i 's|^tty1::respawn:.*getty.*$|tty1::respawn:/usr/sbin/openipc-console-clai
 # Standard Buildroot Dropbear does not enable blank-password authentication.
 # Fail closed if an init hook or defaults add that option or preinstall keys.
 [ -x "$1/usr/sbin/dropbear" ] && [ -x "$1/etc/init.d/S50dropbear" ]
-! grep -Eq '(^|[[:space:]"'"'])-B([[:space:]"'"']|$)' "$1/etc/init.d/S50dropbear"
+! grep -Eq "(^|[[:space:]\"'])-B([[:space:]\"']|$)" "$1/etc/init.d/S50dropbear"
 if [ -f "$1/etc/default/dropbear" ]; then
-    ! grep -Eq '(^|[[:space:]"'"'])-B([[:space:]"'"']|$)' "$1/etc/default/dropbear"
+    ! grep -Eq "(^|[[:space:]\"'])-B([[:space:]\"']|$)" "$1/etc/default/dropbear"
 fi
 [ ! -s "$1/root/.ssh/authorized_keys" ]
 # O_NOFOLLOW requires a real document root, not a /var/www symlink.
