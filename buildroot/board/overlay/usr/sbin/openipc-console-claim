@@ -1,0 +1,83 @@
+#!/bin/sh
+# Dedicated physical-console setup only. Never start a shell from this session.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+umask 077
+
+state() {
+    [ -f /etc/shadow ] && [ ! -L /etc/shadow ] && [ -r /etc/shadow ] || return 2
+    # Reject truncated files and embedded NULs before interpreting records.
+    [ "$(tail -c 1 /etc/shadow | wc -l)" -eq 1 ] || return 2
+    [ "$(wc -c < /etc/shadow)" -eq "$(tr -d '\000' < /etc/shadow | wc -c)" ] || return 2
+    awk -F: '
+        index($0, "\r") { bad=1 }
+        $1 == "root" { roots++; if (NF != 9) bad=1; field=$2 }
+        END { if (bad || roots != 1) exit 2; if (field != "") exit 1 }
+    ' /etc/shadow
+}
+
+finish() { sleep 2; exit "${1:-1}"; }
+[ -t 0 ] && [ -t 1 ] || exit 1
+state
+status=$?
+if [ "$status" -eq 1 ] && [ "${1:-}" = '--tty1' ]; then
+    exec /sbin/getty -L tty1 115200 vt100
+fi
+if [ "$status" -ne 0 ]; then
+    [ "$status" -eq 1 ] && echo 'Already set up. Reconnect to log in.' || echo 'Cannot verify setup state.' >&2
+    finish
+fi
+
+EULA=/usr/share/openipc/eula/eula.en.txt
+shown=
+if [ -e "$EULA" ] || [ -L "$EULA" ]; then
+    if [ ! -f "$EULA" ] || [ ! -r "$EULA" ] || [ ! -s "$EULA" ]; then
+        echo 'Cannot read the EULA; setup is unavailable.' >&2
+        finish
+    fi
+    shown=1
+    echo 'Majestic is free for personal and noncommercial use; commercial use requires a license.'
+    echo 'The camera owner must personally accept the EULA. Do not accept on their behalf.'
+    misses=0
+    while [ "$misses" -lt 5 ]; do
+        printf 'Type "view" to read the EULA, "I agree" to accept it, or "quit": '
+        if ! IFS= read -r answer; then finish; fi
+        case "$answer" in
+            view) cat "$EULA" || finish ;;
+            'I agree') break ;;
+            quit|q) finish ;;
+            *) misses=$((misses + 1)); echo 'Not accepted. The exact words "I agree" are required.' ;;
+        esac
+    done
+    [ "$answer" = 'I agree' ] || finish
+fi
+
+# /run is root-owned. Never unlink this file: both doors share this inode.
+if ! exec 9<>/run/openipc-claim.lock || ! flock -x 9; then
+    echo 'Cannot acquire setup lock.' >&2
+    finish
+fi
+state
+status=$?
+if [ "$status" -ne 0 ]; then
+    echo 'Setup state changed or cannot be verified; reconnect.' >&2
+    finish
+fi
+if ! passwd root; then
+    echo 'Password update failed. Reconnect and check setup status.' >&2
+    finish
+fi
+state
+status=$?
+if [ "$status" -ne 1 ]; then
+    echo 'Password update could not be verified.' >&2
+    finish
+fi
+if [ -n "$shown" ]; then
+    version=$(awk '$1 == "Version" { sub(",", "", $2); print $2; exit }' "$EULA")
+    printf '%s en console %s\n' "${version:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > /etc/eula-accepted || echo 'Warning: acceptance record could not be written.' >&2
+fi
+flock -u 9
+exec 9>&-
+echo 'Setup complete. Sign in with the new password on another console or via SSH.'
+finish 0

@@ -22,8 +22,33 @@ sed -i '/^osd:/,/^[^ ]/ s/^  enable: true$/  enable: false/' "$config"
 sed -i '/^mjpeg:/,/^[^ ]/ s/^  enable: true$/  enable: false/' "$config"
 [ "$(sed -n '/^osd:/,/^[^ ]/p' "$config" | grep -c '^  enable: false$')" -eq 1 ]
 [ "$(sed -n '/^mjpeg:/,/^[^ ]/p' "$config" | grep -c '^  enable: false$')" -eq 1 ]
-# SSH is part of the x86 image; fail the build if its daemon or boot hook is missing.
+# Keep the same EULA documents as OpenIPC's Majestic package without installing
+# its incompatible camera binary or init scripts.
+eula_source="$BR2_EXTERNAL_GENERAL_PATH/package/majestic/overlay/usr/share/openipc/eula"
+[ -s "$eula_source/eula.en.txt" ]
+mkdir -p "$1/usr/share/openipc/eula"
+cp -a "$eula_source/." "$1/usr/share/openipc/eula/"
+# tty1 runs the claim-only prompt until a password exists, then starts getty.
+claim="$1/usr/sbin/openipc-console-claim"
+[ -f "$claim" ] && [ ! -L "$claim" ]
+chmod 755 "$claim"
+[ -f "$1/etc/inittab" ] && [ ! -L "$1/etc/inittab" ]
+[ "$(grep -c '^tty1::respawn:.*getty' "$1/etc/inittab")" -eq 1 ]
+sed -i 's|^tty1::respawn:.*getty.*$|tty1::respawn:/usr/sbin/openipc-console-claim --tty1|' "$1/etc/inittab"
+[ "$(grep -c '^tty1:' "$1/etc/inittab")" -eq 1 ]
+# No other getty may reach BusyBox login with an empty shadow password.
+[ "$(grep -c '::respawn:.*getty' "$1/etc/inittab" || true)" -eq 0 ]
+# Firmware's claim shell can release an unauthenticated session after a race;
+# x86 uses the separate tty1 flow and ordinary, authenticated shell instead.
+[ "$(grep -c '^root:x:0:0:.*:/bin/sh$' "$1/etc/passwd")" -eq 1 ]
+# Standard Buildroot Dropbear does not enable blank-password authentication.
+# Fail closed if an init hook or defaults add that option or preinstall keys.
 [ -x "$1/usr/sbin/dropbear" ] && [ -x "$1/etc/init.d/S50dropbear" ]
+! grep -Eq '(^|[[:space:]"'"'])-B([[:space:]"'"']|$)' "$1/etc/init.d/S50dropbear"
+if [ -f "$1/etc/default/dropbear" ]; then
+    ! grep -Eq '(^|[[:space:]"'"'])-B([[:space:]"'"']|$)' "$1/etc/default/dropbear"
+fi
+[ ! -s "$1/root/.ssh/authorized_keys" ]
 # O_NOFOLLOW requires a real document root, not a /var/www symlink.
 [ -d "$1/var/www" ] && [ ! -L "$1/var/www" ]
 
