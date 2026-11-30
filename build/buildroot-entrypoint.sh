@@ -28,11 +28,6 @@ chmod +x /work/output/firmware-general/scripts/rootfs_script.sh /work/buildroot-
 printf '%s\n' 'DIVINUS_OVERRIDE_SRCDIR = /work/divinus' > /work/output/local.mk
 make -C /work/buildroot O=/work/output BR2_EXTERNAL=/work/output/firmware-general:/work/buildroot-x86 openipc_x86_64_defconfig
 make -C /work/buildroot O=/work/output BR2_EXTERNAL=/work/output/firmware-general:/work/buildroot-x86 -j"${JOBS:-2}" all
-# Finalization rewrites legacy CGI tombstones. Restore the private reference
-# tree after the image has been produced; CGI sources are never public.
-rm -rf /work/output/target/usr/share/divinus-webui
-mkdir -p /work/output/target/usr/share/divinus-webui
-cp -a /work/divinus-webui/www/. /work/output/target/usr/share/divinus-webui/
 # Preserve the complete source tree outside the web root. CGI templates are
 # not executable by Divinus and must not be downloadable as static content.
 [ -d /work/output/target/var/www ] && [ ! -L /work/output/target/var/www ]
@@ -41,10 +36,7 @@ find /work/divinus-webui/www -type f -print | while IFS= read -r source; do
     relative=${source#/work/divinus-webui/www/}
     target=/work/output/target/usr/share/divinus-webui/$relative
     [ -f "$target" ] && [ ! -L "$target" ] || { echo "Missing WebUI asset: $relative" >&2; exit 1; }
-    case "$relative" in
-        cgi-bin/*) : ;; # Firmware finalization may rewrite CGI tombstones/helpers.
-        *) cmp "$source" "$target" || { echo "Changed WebUI asset: $relative" >&2; exit 1; } ;;
-    esac
+    cmp "$source" "$target" || { echo "Changed WebUI asset: $relative" >&2; exit 1; }
     case "$relative" in
         cgi-bin/*) ;;
         *) target=/work/output/target/var/www/$relative
