@@ -52,6 +52,15 @@ fi
 # O_NOFOLLOW requires a real document root, not a /var/www symlink.
 [ -d "$1/var/www" ] && [ ! -L "$1/var/www" ]
 
+# Install the OpenIPC system info fetcher: neofetch-style block with the OpenIPC
+# logo, fed by ipctool (ARM camera reports or the native x86 survey).
+ipcfetch_source=/work/ipcfetch
+[ -f "$ipcfetch_source/ipcfetch" ]
+[ -f "$ipcfetch_source/neofetch" ]
+[ -f "$ipcfetch_source/logo/openipc.ascii" ]
+install -D -m 0755 "$ipcfetch_source/ipcfetch" "$1/usr/bin/ipcfetch"
+install -D -m 0755 "$ipcfetch_source/neofetch" "$1/usr/bin/neofetch"
+install -D -m 0644 "$ipcfetch_source/logo/openipc.ascii" "$1/usr/share/openipc/ipcfetch/openipc.ascii"
 # Enforce exactly one Divinus init hook after packages and overlays are installed.
 : "${BR2_CONFIG:?Buildroot configuration is required}"
 if grep -qx 'BR2_PACKAGE_DIVINUS_MULTI=y' "$BR2_CONFIG"; then

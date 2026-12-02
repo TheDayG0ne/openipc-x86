@@ -156,7 +156,9 @@ write_manifest() {
     while [ "$i" -le "$count" ]; do
         eval "rtsp=\${MULTI_RTSP_PORT_$i}"
         [ -n "$rtsp" ] || rtsp=$((553 + i))
-        printf 'slot=%s rtsp_port=%s\n' "$i" "$rtsp" >> "$tmp" || { rm -f "$tmp"; return 1; }
+        kind=physical
+        [ "${MULTI_TEST_SOURCE_MODE:-0}" != 1 ] || kind=test
+        printf 'slot=%s rtsp_port=%s source_kind=%s\n' "$i" "$rtsp" "$kind" >> "$tmp" || { rm -f "$tmp"; return 1; }
         i=$((i + 1))
     done
     chown 0:0 "$tmp" 2>/dev/null || true
@@ -166,8 +168,7 @@ write_manifest() {
 write_config() {
     dir=$1; web=$2; rtsp=$3; rtsp_enable=$4
     awk -v web="$web" -v rtsp="$rtsp" -v rtsp_enable="$rtsp_enable" '
-        /^system:$/ { section="system" }
-        /^rtsp:$/ { section="rtsp" }
+        /^[^[:space:]#][^:]*:([[:space:]]*#.*)?[[:space:]]*$/ { section=$0; sub(/:.*/, "", section) }
         section == "system" && /^  web_port:/ { $0="  web_port: " web }
         section == "rtsp" && /^  enable:/ { $0="  enable: " rtsp_enable }
         section == "rtsp" && /^  port:/ { $0="  port: " rtsp }

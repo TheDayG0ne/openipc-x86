@@ -7,3 +7,9 @@
 [submodule "sources/divinus-webui"]
 	path = sources/divinus-webui
 	url = https://github.com/TheDayG0ne/divinus-webui.git
+[submodule "sources/ipctool"]
+	path = sources/ipctool
+	url = https://github.com/TheDayG0ne/ipctool.git
+[submodule "sources/ipcfetch"]
+	path = sources/ipcfetch
+	url = https://github.com/TheDayG0ne/ipcfetch.git

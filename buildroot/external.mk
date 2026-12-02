@@ -1,8 +1,9 @@
 include $(sort $(wildcard $(BR2_EXTERNAL_X86_PATH)/package/*/*.mk))
 
-# Firmware's ipctool package installs ipcinfo only; also ship the actual tool.
+# Install the native executable built from the pinned x86 ipctool submodule.
 define X86_IPCTOOL_INSTALL_BINARY
 	$(INSTALL) -D -m 0755 $(@D)/ipctool $(TARGET_DIR)/usr/bin/ipctool
+	ln -sf ../bin/ipctool $(TARGET_DIR)/usr/sbin/ipctool
 endef
 IPCTOOL_POST_INSTALL_TARGET_HOOKS += X86_IPCTOOL_INSTALL_BINARY
 

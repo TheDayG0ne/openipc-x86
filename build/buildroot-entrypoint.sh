@@ -2,7 +2,7 @@
 set -eu
 
 # Build in the container's Linux filesystem, not on the read-only checkout.
-for path in /repo/buildroot/configs/openipc_x86_64_defconfig /repo/sources/firmware/general/external.mk /repo/sources/divinus/src/Makefile /repo/sources/divinus-webui/www/index.html /repo/sources/divinus-webui/LICENSE; do
+for path in /repo/buildroot/configs/openipc_x86_64_defconfig /repo/sources/firmware/general/external.mk /repo/sources/divinus/src/Makefile /repo/sources/divinus-webui/www/index.html /repo/sources/divinus-webui/LICENSE /repo/sources/ipctool/CMakeLists.txt /repo/sources/ipcfetch/ipcfetch /repo/sources/ipcfetch/neofetch /repo/sources/ipcfetch/logo/openipc.ascii; do
     [ -f "$path" ] || { echo "Missing $path; initialize submodules first" >&2; exit 1; }
 done
 git init -q /work/buildroot
@@ -25,9 +25,17 @@ rsync -a --exclude=.git /repo/sources/divinus-webui/ /work/divinus-webui/
 find /work/output/firmware-general /work/buildroot-x86 -type f \( -name '*.in' -o -name 'Config.in' -o -name '*.mk' -o -name '*.sh' -o -name '*.list' -o -name '*.awk' -o -name 'external.desc' \) -exec sed -i 's/\r$//' {} +
 sed -i 's/$(BR2_EXTERNAL)/$(BR2_EXTERNAL_GENERAL_PATH)/g' /work/output/firmware-general/external.mk
 chmod +x /work/output/firmware-general/scripts/rootfs_script.sh /work/buildroot-x86/board/post-build.sh
-printf '%s\n' 'DIVINUS_OVERRIDE_SRCDIR = /work/divinus' > /work/output/local.mk
+mkdir -p /work/ipctool
+rsync -a --exclude=.git /repo/sources/ipctool/ /work/ipctool/
+mkdir -p /work/ipcfetch
+rsync -a --exclude=.git /repo/sources/ipcfetch/ /work/ipcfetch/
+printf '%s\n' 'DIVINUS_OVERRIDE_SRCDIR = /work/divinus' 'IPCTOOL_OVERRIDE_SRCDIR = /work/ipctool' 'IPCFETCH_OVERRIDE_SRCDIR = /work/ipcfetch' > /work/output/local.mk
 make -C /work/buildroot O=/work/output BR2_EXTERNAL=/work/output/firmware-general:/work/buildroot-x86 openipc_x86_64_defconfig
 make -C /work/buildroot O=/work/output BR2_EXTERNAL=/work/output/firmware-general:/work/buildroot-x86 -j"${JOBS:-2}" all
+# Verify the final target, after packages, overlays and both post-build hooks.
+[ -f /work/output/target/usr/bin/ipctool ] && [ ! -L /work/output/target/usr/bin/ipctool ]
+[ -x /work/output/target/usr/bin/ipctool ]
+[ "$(readlink /work/output/target/usr/sbin/ipctool)" = ../bin/ipctool ]
 # Preserve the complete source tree outside the web root. CGI templates are
 # not executable by Divinus and must not be downloadable as static content.
 [ -d /work/output/target/var/www ] && [ ! -L /work/output/target/var/www ]

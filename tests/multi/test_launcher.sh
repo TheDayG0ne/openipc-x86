@@ -35,6 +35,12 @@ exec sleep 1000
 EOF
 chmod +x "$TMP/bin/divinus"
 cp "$ROOT/sources/divinus/divinus.yaml" "$TMP/etc/divinus.yaml"
+# Regression: an enable key following rtsp must retain its own section value.
+printf '\n' >> "$TMP/etc/divinus.yaml"
+cat >> "$TMP/etc/divinus.yaml" <<'EOF'
+regression_section: # section boundary with inline comment
+  enable: false
+EOF
 cat > "$TMP/etc/divinus-multi.conf" <<EOF
 MULTI_CAMERAS=2
 MULTI_DEVICE_1=/dev/null
@@ -64,8 +70,8 @@ run_launcher start
 [ -s "$TMP/base/central/divinus.yaml" ]
 [ -s "$TMP/base/camera-1/divinus.yaml" ]
 [ -s "$TMP/runtime/cameras.manifest" ]
-grep -q '^slot=1 rtsp_port=555$' "$TMP/runtime/cameras.manifest"
-grep -q '^slot=2 rtsp_port=556$' "$TMP/runtime/cameras.manifest"
+grep -q '^slot=1 rtsp_port=555 source_kind=physical$' "$TMP/runtime/cameras.manifest"
+grep -q '^slot=2 rtsp_port=556 source_kind=physical$' "$TMP/runtime/cameras.manifest"
 
 # Check the generated YAML in each worker directory.  In particular, camera 1
 # must not receive the central web/RTSP settings or lose unrelated YAML keys.
@@ -80,6 +86,9 @@ grep -q '^rtsp:$' "$TMP/base/camera-1/divinus.yaml"
 grep -q '^  enable: true$' "$TMP/base/camera-1/divinus.yaml"
 grep -q '^  port: 555$' "$TMP/base/camera-1/divinus.yaml"
 grep -q '^  udp_srcport: 5600$' "$TMP/base/camera-1/divinus.yaml"
+for generated in "$TMP/base/central/divinus.yaml" "$TMP/base/camera-1/divinus.yaml"; do
+    awk '/^regression_section:/ { found=1; next } found { exit !($0 == "  enable: false") } END { if (!found) exit 1 }' "$generated"
+done
 ! grep -q '^  web_port: 80$' "$TMP/base/camera-1/divinus.yaml"
 ! grep -q '^  port: 554$' "$TMP/base/camera-1/divinus.yaml"
 
@@ -123,7 +132,7 @@ if run_launcher start; then echo 'duplicate port accepted' >&2; exit 1; fi
 sed 's/MULTI_RTSP_PORT_1=00554/MULTI_RTSP_PORT_1=00555/' "$TMP/etc/divinus-multi.conf" > "$TMP/etc/good"
 mv "$TMP/etc/good" "$TMP/etc/divinus-multi.conf"
 run_launcher start
-grep -q '^slot=1 rtsp_port=555$' "$TMP/runtime/cameras.manifest"
+grep -q '^slot=1 rtsp_port=555 source_kind=physical$' "$TMP/runtime/cameras.manifest"
 run_launcher stop
 
 # A worker setup failure rolls back a previously started central process.
@@ -152,6 +161,7 @@ MULTI_TEST_SOURCE_MODE=1
 MULTI_RTSP_PORT_3=557
 MULTI_RTSP_PORT_4=558
 EOF
+cp "$ROOT/tests/multi/test-vm-divinus.yaml" "$TMP/etc/divinus.yaml"
 : > "$TMP/modes"
 run_launcher start
 sleep 1
@@ -159,6 +169,14 @@ grep -q '^central 0$' "$TMP/modes"
 for i in 1 2 3 4; do
     [ -s "$TMP/pids/camera-$i.pid" ]
     grep -q "^camera-$i 1$" "$TMP/modes"
+    case "$i" in
+        1) port=555;; 2) port=556;; 3) port=557;; 4) port=558;;
+    esac
+    grep -q "^slot=$i rtsp_port=$port source_kind=test$" "$TMP/runtime/cameras.manifest"
+    grep -q '^  codec: H264$' "$TMP/base/camera-$i/divinus.yaml"
+    grep -q '^  width: 640$' "$TMP/base/camera-$i/divinus.yaml"
+    grep -q '^  height: 480$' "$TMP/base/camera-$i/divinus.yaml"
+    grep -q '^  fps: 30$' "$TMP/base/camera-$i/divinus.yaml"
 done
 run_launcher stop
 printf '%s\n' 'multi-camera launcher policy tests: PASS'
